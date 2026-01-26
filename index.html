@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Taipei 101 × Alex Pace — Immersive Timer</title>
+  <meta name="description" content="An immersive, single-file experience: timer on the left, Taipei 101 on the right, with a climber rising at Alex Honnold’s average pace.">
+  <style>
+    :root{
+      --bg: #0b1220;
+      --panel: #0e1a2f;
+      --panel-2: #0a1526;
+      --border: #1e3459;
+      --text: #eaf2ff;
+      --muted:#9fb3d6;
+      --accent:#5ef2cc; /* mint */
+      --accent-2:#4cc9f0; /* cyan */
+      --hot:#ff6b8a; /* coral */
+      --warn:#ffd166; /* amber */
+      --ok:#70ffbc; /* lime */
+      --shadow: 0 10px 30px rgba(0,0,0,.35);
+    }
+    [data-theme="night"]{
+      --bg: #060b16;
+      --panel: #0a1324;
+      --panel-2: #070f1c;
+      --border: #193050;
+      --accent:#6ef3d6;
+      --accent-2:#59d1ff;
+      --hot:#ff6f91;
+    }
+
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0; font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji","Segoe UI Emoji";
+      color:var(--text);
+      background:
+        radial-gradient(1200px 600px at 15% 15%, #12305d 0%, var(--bg) 40% 100%),
+        linear-gradient(180deg, #091427, var(--bg));
+    }
+
+    /* Layout */
+    .app{display:grid; grid-template-columns: 1fr 1.6fr; gap:22px; height:100%; padding:22px;}
+    @media (max-width: 1100px){ .app{grid-template-columns:1fr; grid-auto-rows:min-content;} }
+
+    .left, .right{border-radius:18px; border:1px solid var(--border); box-shadow:var(--shadow)}
+    .left{background:linear-gradient(180deg, var(--panel) 0%, var(--panel-2) 100%); padding:20px;}
+    .right{background:linear-gradient(180deg, var(--panel) 0%, var(--panel-2) 100%); padding:0; display:flex; flex-direction:column; overflow:hidden}
+
+    /* Header */
+    .head{display:flex; align-items:baseline; justify-content:space-between; gap:16px}
+    .title{font-size:22px; font-weight:800; letter-spacing:.3px; margin:0}
+    .sub{color:var(--muted); font-size:13px; margin:6px 0 0}
+
+    /* Timer block */
+    .timerRow{display:flex; align-items:center; justify-content:space-between; margin:16px 0 8px}
+    .timeBig{font-variant-numeric:tabular-nums; font-size:56px; font-weight:900; letter-spacing:1px}
+    .chip{font-size:12px; color:#06263f; background:linear-gradient(135deg, var(--accent), var(--accent-2)); padding:6px 10px; border-radius:999px; font-weight:800}
+
+    /* Controls */
+    .controls{display:flex; flex-wrap:wrap; gap:10px; margin:8px 0 14px}
+    button, select, input[type=range]{
+      background:#0a1a30; color:var(--text); border:1px solid #24416e; border-radius:12px; padding:10px 14px; font-weight:700; cursor:pointer; transition: all .15s ease;
+    }
+    button:hover, select:hover{border-color:#3c73b3}
+    button.primary{background:linear-gradient(135deg, var(--accent) 0%, #1ed1ba 100%); color:#04202a; border-color:transparent}
+    button.primary:hover{filter:brightness(1.06)}
+    button.ghost{background:transparent}
+    .toggle{display:inline-flex; align-items:center; gap:8px; padding:10px 12px}
+
+    label.small{font-size:12px; color:var(--muted)}
+
+    .grid{display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px}
+    .card{background:#081629; border:1px solid #203b63; border-radius:14px; padding:10px}
+    .card h3{margin:0; font-size:12px; color:#a7bddf; font-weight:700; letter-spacing:.25px}
+    .card p{margin:6px 0 0; font-size:16px; font-weight:800}
+
+    .progressWrap{margin:10px 0 6px}
+    .bar{height:10px; border-radius:999px; background:#0b1f38; border:1px solid #203a62; overflow:hidden}
+    .bar>span{display:block; height:100%; width:0%; background:linear-gradient(90deg, var(--accent) 0%, var(--accent-2) 100%)}
+
+    .note{color:#9fb5d6; font-size:12px; line-height:1.45; margin-top:12px}
+
+    /* Scene */
+    .sceneHeader{display:flex; align-items:center; justify-content:space-between; padding:10px 14px; border-bottom:1px solid var(--border)}
+    .sceneHeader .label{font-size:12px; color:var(--muted)}
+    .scene{position:relative; flex:1; min-height:520px; background:radial-gradient(1000px 500px at 70% 90%, rgba(92,162,255,.15), transparent 60%);}
+
+    /* SVG responsive container */
+    .svgWrap{position:absolute; inset:0;}
+    svg{width:100%; height:100%; display:block}
+
+    /* Summit badge */
+    .summit{position:absolute; top:12px; right:12px; background:linear-gradient(135deg, var(--ok), var(--accent-2)); color:#021d24; padding:8px 12px; border-radius:12px; font-weight:900; box-shadow:0 6px 18px rgba(0,0,0,.25); transform:translateY(-10px); opacity:0; transition:.25s ease}
+    .summit.show{transform:translateY(0); opacity:1}
+
+    /* Tooltip tag above climber */
+    .altTag{position:absolute; padding:4px 8px; background:#061a2f; border:1px solid #21406a; color:#a8c7ef; border-radius:10px; font-size:11px; transform:translate(-50%, -140%); white-space:nowrap; pointer-events:none}
+
+    /* Footer */
+    .footer{padding:10px 14px; border-top:1px solid var(--border); display:flex; gap:10px; align-items:center; justify-content:space-between; color:#muted; font-size:12px}
+
+    /* Animations & motion preferences */
+    @keyframes floatCloud{ 0%{ transform: translateX(-5%);} 100%{ transform: translateX(105%);} }
+    @keyframes blink{ 0%,100%{opacity:.3} 50%{opacity:.9} }
+    @media (prefers-reduced-motion: reduce){
+      *{animation: none !important; transition:none !important}
+    }
+  </style>
+</head>
+<body data-theme="night">
+  <div class="app">
+    <section class="left" aria-label="Controls and telemetry">
+      <div class="head">
+        <div>
+          <h1 class="title">Taipei&nbsp;101 × Alex Pace</h1>
+          <p class="sub">A cinematic timer: the climber rises on the right at Alex’s average vertical pace. Dial in speed, target height, and theme.</p>
+        </div>
+        <span class="chip" id="statusChip" aria-live="polite">Ready</span>
+      </div>
+
+      <div class="timerRow">
+        <div class="timeBig" id="timeDisplay" aria-live="polite">00:00:00</div>
+        <div>
+          <button class="primary" id="startBtn" title="Start (Space)">▶ Start</button>
+          <button id="pauseBtn" title="Pause (Space)">⏸ Pause</button>
+          <button class="ghost" id="resetBtn" title="Reset (R)">⟲ Reset</button>
+        </div>
+      </div>
+
+      <div class="controls" role="group" aria-label="Tuning">
+        <label class="small">Speed
+          <select id="speed" aria-label="Speed multiplier">
+            <option value="1">1×</option>
+            <option value="10">10×</option>
+            <option value="60" selected>60×</option>
+            <option value="120">120×</option>
+            <option value="360">360×</option>
+            <option value="720">720×</option>
+          </select>
+        </label>
+        <label class="small">Pace model
+          <select id="paceModel" title="Choose El Cap height basis for Alex's average pace">
+            <option value="wiki" selected>El Cap 914 m</option>
+            <option value="gwr">El Cap 884 m</option>
+          </select>
+        </label>
+        <label class="small">Target height
+          <select id="heightModel" title="Choose Taipei 101 target height">
+            <option value="tip" selected>Tip 508 m</option>
+            <option value="roof">Roof 449.2 m</option>
+          </select>
+        </label>
+        <label class="small" for="scrub">Scrub</label>
+        <input id="scrub" type="range" min="0" max="1000" step="1" value="0" aria-label="Scrub time" title="Drag to scrub time" />
+        <button class="toggle" id="themeBtn" title="Toggle Day/Night (N)">🌙 Night</button>
+        <button class="toggle" id="shareBtn" title="Copy link with current state">🔗 Share</button>
+      </div>
+
+      <div class="grid">
+        <div class="card"><h3>Selected Building Height</h3><p><span id="bldgMeters">508</span> m</p></div>
+        <div class="card"><h3>Alex Avg. Pace</h3><p><span id="paceMps">0.0646</span> m/s</p></div>
+        <div class="card"><h3>Elapsed Distance</h3><p><span id="distMeters">0.0</span> m</p></div>
+        <div class="card"><h3>% of Building</h3><p><span id="pct">0.0</span>%</p></div>
+      </div>
+
+      <div class="progressWrap">
+        <div class="bar" aria-hidden="true"><span id="progressFill"></span></div>
+      </div>
+      <div class="grid">
+        <div class="card"><h3>ETA @ current model</h3><p><span id="eta">~02:11:00</span></p></div>
+        <div class="card"><h3>Scale</h3><p><span id="scaleInfo">px/m</span></p></div>
+      </div>
+
+      <p class="note">This visual uses one average pace as a constant velocity. Real ascents vary by pitch and conditions.</p>
+    </section>
+
+    <section class="right" aria-label="Scene">
+      <div class="sceneHeader">
+        <div class="label">Taipei 101 — stylized skyline</div>
+        <div class="label" id="floorLabel">0 m</div>
+      </div>
+      <div class="scene" id="scene">
+        <div class="summit" id="summit">Summit! 🎉</div>
+        <div class="svgWrap">
+          <!-- Scalable SVG scene -->
+          <svg viewBox="0 0 1200 1800" preserveAspectRatio="xMidYMax meet" role="img" aria-label="Taipei skyline and Taipei 101">
+            <!-- Background gradient sky -->
+            <defs>
+              <linearGradient id="skyDay" x1="0" x2="0" y1="0" y2="1">
+                <stop offset="0%" stop-color="#89c9ff"/>
+                <stop offset="60%" stop-color="#3b6bb1"/>
+                <stop offset="100%" stop-color="#16325c"/>
+              </linearGradient>
+              <linearGradient id="skyNight" x1="0" x2="0" y1="0" y2="1">
+                <stop offset="0%" stop-color="#0c1640"/>
+                <stop offset="70%" stop-color="#071229"/>
+                <stop offset="100%" stop-color="#050d1d"/>
+              </linearGradient>
+              <linearGradient id="towerBody" x1="0" x2="0" y1="0" y2="1">
+                <stop offset="0%" stop-color="#2a6ba4"/>
+                <stop offset="40%" stop-color="#1e507c"/>
+                <stop offset="100%" stop-color="#163b61"/>
+              </linearGradient>
+              <linearGradient id="towerEdge" x1="0" x2="1" y1="0" y2="0">
+                <stop offset="0%" stop-color="#8fd7ff"/>
+                <stop offset="40%" stop-color="#5fb3e1"/>
+                <stop offset="100%" stop-color="#1f5d93"/>
+              </linearGradient>
+              <linearGradient id="glassHighlight" x1="0" x2="1" y1="0" y2="0">
+                <stop offset="0%" stop-color="rgba(255,255,255,.35)"/>
+                <stop offset="60%" stop-color="rgba(255,255,255,.05)"/>
+                <stop offset="100%" stop-color="rgba(255,255,255,0)"/>
+              </linearGradient>
+              <filter id="softGlow" x="-50%" y="-50%" width="200%" height="200%">
+                <feGaussianBlur stdDeviation="18" result="b"/>
+                <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+              </filter>
+              <linearGradient id="mountain" x1="0" x2="0" y1="0" y2="1">
+                <stop offset="0%" stop-color="#0f2747"/>
+                <stop offset="100%" stop-color="#0b1b33"/>
+              </linearGradient>
+              <linearGradient id="sunGrad" x1="0" x2="0" y1="0" y2="1">
+                <stop offset="0%" stop-color="#fff2a3"/>
+                <stop offset="100%" stop-color="#ff9a6b"/>
+              </linearGradient>
+            </defs>
+
+            <!-- Sky -->
+            <rect id="sky" x="0" y="0" width="1200" height="1800" fill="url(#skyNight)"/>
+
+            <!-- Sun / Moon -->
+            <g id="orb" transform="translate(980,240)" opacity="0.9">
+              <circle r="70" fill="url(#sunGrad)" filter="url(#softGlow)"/>
+            </g>
+
+            <!-- Distant mountains -->
+            <g opacity="0.6">
+              <path d="M0 1350 C 200 1200, 400 1250, 600 1320 C 800 1400, 1000 1380, 1200 1300 L 1200 1800 L 0 1800 Z" fill="url(#mountain)"/>
+              <path d="M0 1420 C 250 1300, 500 1360, 750 1420 C 950 1470, 1100 1460, 1200 1430 L 1200 1800 L 0 1800 Z" fill="#0a1b32" opacity=".8"/>
+            </g>
+
+            <!-- City skyline silhouettes -->
+            <g opacity="0.8">
+              <rect x="60" y="1500" width="110" height="250" fill="#0c2340"/>
+              <rect x="190" y="1480" width="90" height="270" fill="#0e2747"/>
+              <rect x="310" y="1520" width="150" height="230" fill="#0b2240"/>
+              <rect x="490" y="1490" width="120" height="260" fill="#0e2a4e"/>
+              <rect x="650" y="1510" width="100" height="240" fill="#0c2443"/>
+              <rect x="790" y="1495" width="180" height="255" fill="#0e2a4e"/>
+            </g>
+
+            <!-- TAIPEI 101 tower group -->
+            <g id="tower" transform="translate(600,350)">
+              <!-- Central column (approx silhouette proportional) -->
+              <g id="stack">
+                <!-- Repeat stacked modules -->
+                <!-- We'll draw a long rectangle with beveled steps using paths -->
+                <path d="M-120,1320 L120,1320 L120,0 L-120,0 Z" fill="url(#towerBody)" stroke="url(#towerEdge)" stroke-width="6"/>
+                <!-- Beveled tiers (visual only) -->
+                <g opacity=".18" fill="#93d3ff">
+                  <!-- horizontal highlights -->
+                  <rect x="-118" y="1140" width="236" height="6"/>
+                  <rect x="-118" y="1020" width="236" height="6"/>
+                  <rect x="-118" y="900" width="236" height="6"/>
+                  <rect x="-118" y="780" width="236" height="6"/>
+                  <rect x="-118" y="660" width="236" height="6"/>
+                  <rect x="-118" y="540" width="236" height="6"/>
+                  <rect x="-118" y="420" width="236" height="6"/>
+                  <rect x="-118" y="300" width="236" height="6"/>
+                  <rect x="-118" y="180" width="236" height="6"/>
+                </g>
+                <!-- Glass edge highlight -->
+                <rect x="-120" y="0" width="18" height="1320" fill="url(#glassHighlight)" opacity=".8"/>
+              </g>
+
+              <!-- Spire -->
+              <g id="spire" transform="translate(0,-120)">
+                <rect x="-20" y="120" width="40" height="100" fill="#1f5d93" stroke="#93d3ff" stroke-width="6"/>
+                <rect x="-14" y="40" width="28" height="80" fill="#2a6ba4" stroke="#93d3ff" stroke-width="6"/>
+                <rect x="-8" y="0" width="16" height="40" fill="#2a6ba4" stroke="#93d3ff" stroke-width="6"/>
+                <circle cx="0" cy="0" r="8" fill="#93d3ff" />
+              </g>
+
+              <!-- Subtle glow -->
+              <rect x="-130" y="-140" width="260" height="1500" fill="#59c8ff" opacity=".08" filter="url(#softGlow)"/>
+            </g>
+
+            <!-- Floor markers (right of tower) -->
+            <g id="markers" transform="translate(760,350)" fill="#8eb6e0">
+              <!-- Lines are injected by JS via <line> and <text> elements -->
+            </g>
+
+            <!-- Climber (SVG) -->
+            <g id="climber" transform="translate(680,1680)">
+              <g id="climberIcon">
+                <!-- simple climber: head, body, limbs -->
+                <circle cx="0" cy="-24" r="10" fill="#ffd7a3"/>
+                <path d="M0,-14 L0,16" stroke="#eaeef7" stroke-width="6" stroke-linecap="round"/>
+                <path d="M0,2 L-14,20" stroke="#eaeef7" stroke-width="6" stroke-linecap="round"/>
+                <path d="M0,2 L14,20" stroke="#eaeef7" stroke-width="6" stroke-linecap="round"/>
+                <path d="M0,-6 L-16,-2" stroke="#eaeef7" stroke-width="6" stroke-linecap="round"/>
+                <path d="M0,-6 L16,-2" stroke="#eaeef7" stroke-width="6" stroke-linecap="round"/>
+              </g>
+            </g>
+
+          </svg>
+        </div>
+        <div id="altTag" class="altTag" style="left:680px; bottom:120px;">0 m</div>
+      </div>
+      <div class="footer">
+        <span>Keyboard: <strong>Space</strong> play/pause · <strong>R</strong> reset · <strong>N</strong> day/night</span>
+        <span id="announce" aria-live="polite"></span>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    // --- Constants ---
+    const ALEX_TIME_S = (3*3600) + (56*60); // 3h56m = 14,160 s
+    const EL_CAP_WIKI_M = 914;   // ~3,000 ft basis
+    const EL_CAP_GWR_M  = 884;   // 2,900 ft basis
+
+    const TAIPEI_TIP_M  = 508.0;   // architectural tip
+    const TAIPEI_ROOF_M = 449.2;   // roof height
+
+    // --- DOM hooks ---
+    const scene = document.getElementById('scene');
+    const timeDisplay = document.getElementById('timeDisplay');
+    const statusChip = document.getElementById('statusChip');
+
+    const bldgMetersEl = document.getElementById('bldgMeters');
+    const paceMpsEl = document.getElementById('paceMps');
+    const distMetersEl = document.getElementById('distMeters');
+    const pctEl = document.getElementById('pct');
+    const scaleInfoEl = document.getElementById('scaleInfo');
+    const etaEl = document.getElementById('eta');
+    const progressFill = document.getElementById('progressFill');
+    const floorLabel = document.getElementById('floorLabel');
+
+    const startBtn = document.getElementById('startBtn');
+    const pauseBtn = document.getElementById('pauseBtn');
+    const resetBtn = document.getElementById('resetBtn');
+
+    const paceSel = document.getElementById('paceModel');
+    const heightSel = document.getElementById('heightModel');
+    const speedSel = document.getElementById('speed');
+    const scrub = document.getElementById('scrub');
+    const themeBtn = document.getElementById('themeBtn');
+    const shareBtn = document.getElementById('shareBtn');
+
+    const summitEl = document.getElementById('summit');
+    const altTag = document.getElementById('altTag');
+
+    // SVG elements
+    const svg = scene.querySelector('svg');
+    const markersG = svg.getElementById('markers');
+    const towerG = svg.getElementById('tower');
+    const climberG = svg.getElementById('climber');
+    const skyRect = svg.getElementById('sky');
+
+    // --- State ---
+    let running = false;
+    let alexElapsed = 0; // seconds of Alex-time simulated
+    let lastTs = null;   // real timestamp for RAF
+
+    // derived (updated on recalc)
+    let paceMps = 0.0646; // default
+    let buildingM = TAIPEI_TIP_M;
+    let etaS = 0;
+
+    // mapping from meters to SVG coords
+    const SVG_VIEW_H = 1800; // from viewBox
+    const TOWER_TOP_Y = 350; // tower group start Y in viewBox (translate(600,350))
+    const TOWER_BODY_H = 1320 + 120; // body (1320) + spire chunk visual allowance ~120
+
+    function capPaceMps(){
+      const capHeight = (paceSel.value === 'gwr') ? EL_CAP_GWR_M : EL_CAP_WIKI_M;
+      return capHeight / ALEX_TIME_S; // meters per second average
+    }
+
+    function buildingMeters(){
+      return (heightSel.value === 'roof') ? TAIPEI_ROOF_M : TAIPEI_TIP_M;
+    }
+
+    function formatHMS(s){
+      s = Math.max(0, Math.floor(s));
+      const h = Math.floor(s/3600).toString().padStart(2,'0');
+      const m = Math.floor((s%3600)/60).toString().padStart(2,'0');
+      const ss = (s%60).toString().padStart(2,'0');
+      return `${h}:${m}:${ss}`;
+    }
+
+    function rebuildMarkers(){
+      while (markersG.firstChild) markersG.removeChild(markersG.firstChild);
+      const floors = 101; // approx floors to tip
+      const step = 10;
+      for (let f=10; f<=100; f+=step){
+        const pct = f / floors; // ~0..1
+        const y = TOWER_TOP_Y + (1 - pct) * (TOWER_BODY_H); // from top down
+        const line = document.createElementNS('http://www.w3.org/2000/svg','line');
+        line.setAttribute('x1','0'); line.setAttribute('x2','120');
+        line.setAttribute('y1', y); line.setAttribute('y2', y);
+        line.setAttribute('stroke','#2b5586'); line.setAttribute('stroke-width','2');
+        markersG.appendChild(line);
+
+        const txt = document.createElementNS('http://www.w3.org/2000/svg','text');
+        txt.setAttribute('x','130'); txt.setAttribute('y', y+4);
+        txt.setAttribute('fill','#9bbde1');
+        txt.setAttribute('font-size','24');
+        txt.setAttribute('font-weight','700');
+        txt.textContent = `${f}F · ${Math.round(pct*buildingM)} m`;
+        markersG.appendChild(txt);
+      }
+      const pxPerM = (TOWER_BODY_H) / buildingM;
+      scaleInfoEl.textContent = `${pxPerM.toFixed(2)} px/m`;
+      floorLabel.textContent = `0 m`;
+    }
+
+    function recalc(){
+      paceMps = capPaceMps();
+      buildingM = buildingMeters();
+      etaS = buildingM / paceMps;
+
+      paceMpsEl.textContent = paceMps.toFixed(4);
+      bldgMetersEl.textContent = buildingM.toFixed(1).replace(/\.0$/, '');
+      etaEl.textContent = `~${formatHMS(etaS)}`;
+
+      rebuildMarkers();
+      render();
+    }
+
+    function render(){
+      const dist = Math.min(alexElapsed * paceMps, buildingM);
+      const pct = dist / buildingM;
+      const pct100 = (pct * 100);
+
+      // map dist to svg y along tower height
+      const y = TOWER_TOP_Y + (1 - pct) * (TOWER_BODY_H);
+      const x = 680; // to the right of the tower
+      climberG.setAttribute('transform', `translate(${x}, ${y})`);
+
+      // HUD
+      timeDisplay.textContent = formatHMS(alexElapsed);
+      distMetersEl.textContent = dist.toFixed(1);
+      pctEl.textContent = (pct100).toFixed(1);
+      progressFill.style.width = `${pct100}%`;
+
+      // Alt tag position (convert svg coords to page coords)
+      const pt = svg.createSVGPoint(); pt.x = x; pt.y = y;
+      const ctm = svg.getScreenCTM();
+      if (ctm){
+        const sp = pt.matrixTransform(ctm);
+        const box = scene.getBoundingClientRect();
+        altTag.style.left = (sp.x - box.left) + 'px';
+        altTag.style.bottom = (box.bottom - sp.y + 20) + 'px';
+      }
+      altTag.textContent = `${Math.round(dist)} m`;
+
+      if (dist >= buildingM - 0.01){
+        summitEl.classList.add('show');
+        statusChip.textContent = 'Summit';
+      } else {
+        summitEl.classList.remove('show');
+      }
+    }
+
+    function tick(ts){
+      if (!running){ lastTs = ts; return; }
+      if (lastTs == null) lastTs = ts;
+      const dt = (ts - lastTs) / 1000; // real seconds
+      lastTs = ts;
+      const speed = parseFloat(speedSel.value);
+      alexElapsed += dt * speed; // Alex-time
+
+      // Stop at summit
+      if ((paceMps*alexElapsed) >= buildingM){
+        alexElapsed = buildingM / paceMps;
+        running = false;
+      }
+
+      // move scrub thumb (0..1000)
+      const frac = Math.min(1, (paceMps*alexElapsed)/buildingM);
+      scrub.value = Math.round(frac*1000);
+
+      render();
+      if (running) requestAnimationFrame(tick);
+    }
+
+    // Scrub control maps thumb position back to elapsed time
+    function scrubTo(val){
+      const f = Math.max(0, Math.min(1, val/1000));
+      alexElapsed = (f * buildingM) / paceMps;
+      render();
+    }
+
+    // --- Controls wiring ---
+    startBtn.addEventListener('click', ()=>{ if(!running){ running = true; statusChip.textContent='Running'; requestAnimationFrame(tick);} });
+    pauseBtn.addEventListener('click', ()=>{ running = false; statusChip.textContent='Paused'; });
+    resetBtn.addEventListener('click', ()=>{ running = false; alexElapsed=0; lastTs=null; scrub.value=0; statusChip.textContent='Ready'; render(); });
+
+    paceSel.addEventListener('change', ()=>{ recalc(); });
+    heightSel.addEventListener('change', ()=>{ recalc(); });
+    speedSel.addEventListener('change', ()=>{ /* live */ });
+    scrub.addEventListener('input', (e)=> scrubTo(parseInt(e.target.value,10)) );
+
+    // Theme toggle
+    function setTheme(mode){
+      document.body.setAttribute('data-theme', mode);
+      skyRect.setAttribute('fill', mode==='night' ? 'url(#skyNight)' : 'url(#skyDay)');
+      themeBtn.textContent = mode==='night' ? '🌙 Night' : '☀️ Day';
+    }
+    themeBtn.addEventListener('click', ()=>{
+      const mode = document.body.getAttribute('data-theme')==='night' ? 'day' : 'night';
+      setTheme(mode);
+    });
+
+    // Share
+    shareBtn.addEventListener('click', async ()=>{
+      const params = new URLSearchParams({
+        s: speedSel.value,
+        p: paceSel.value,
+        h: heightSel.value,
+        t: Math.floor(alexElapsed)
+      });
+      const url = location.origin + location.pathname + '?' + params.toString();
+      try{
+        await navigator.clipboard.writeText(url);
+        statusChip.textContent = 'Link copied';
+        setTimeout(()=> statusChip.textContent = running? 'Running' : 'Ready', 1400);
+      }catch(err){
+        alert(url);
+      }
+    });
+
+    // Keyboard shortcuts
+    window.addEventListener('keydown', (e)=>{
+      if (['INPUT','SELECT','TEXTAREA'].includes(document.activeElement.tagName)) return;
+      if (e.code==='Space'){ e.preventDefault(); running? pauseBtn.click() : startBtn.click(); }
+      if (e.key==='r' || e.key==='R'){ resetBtn.click(); }
+      if (e.key==='n' || e.key==='N'){ themeBtn.click(); }
+      if (e.key==='ArrowUp'){ e.preventDefault(); speedSel.selectedIndex = Math.min(speedSel.length-1, speedSel.selectedIndex+1); }
+      if (e.key==='ArrowDown'){ e.preventDefault(); speedSel.selectedIndex = Math.max(0, speedSel.selectedIndex-1); }
+    });
+
+    // Restore state from URL (if present)
+    (function hydrateFromQuery(){
+      const q = new URLSearchParams(location.search);
+      if (q.has('s')) speedSel.value = q.get('s');
+      if (q.has('p')) paceSel.value = q.get('p');
+      if (q.has('h')) heightSel.value = q.get('h');
+      recalc();
+      if (q.has('t')){
+        const t = parseFloat(q.get('t'))||0; alexElapsed = Math.max(0,t); render();
+        const frac = Math.min(1, (paceMps*alexElapsed)/buildingM); scrub.value = Math.round(frac*1000);
+      }
+    })();
+
+    // Resize updates for tag position
+    window.addEventListener('resize', ()=>{ render(); });
+
+    // Initial
+    recalc();
+    render();
+  </script>
+</body>
+</html>
